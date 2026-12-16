@@ -1,17 +1,45 @@
-# uap_mobile
+# UAP Mobile — Katalog & Detail Produk
 
-A new Flutter project.
+Aplikasi Flutter untuk menampilkan daftar katalog produk dan halaman detail produk dengan struktur kode terpisah berdasarkan fungsi dan halaman.
 
-## Getting Started
+## Fitur Utama
 
-This project is a starting point for a Flutter application.
+- **Product List Page (`ProductListPage`)**:
+  - Menampilkan 5 produk gadget dari data manual (`manualProducts`) menggunakan `ListView.builder`.
+  - Setiap kartu produk (`ProductCard`) menampilkan gambar aset lokal, kategori, rating, nama produk, harga terformat Rupiah, dan tombol favorit.
+  - Pencarian produk secara real-time berdasarkan nama atau kategori.
+  - Navigasi ke halaman detail dengan membawa objek `Product` yang dipilih.
+- **Product Detail Page (`ProductDetailPage`)**:
+  - Menampilkan gambar produk, kategori, rating, stok, nama, harga, deskripsi, dan daftar spesifikasi.
+  - Toggle favorit yang tersinkron dengan halaman katalog.
+  - Pemilih jumlah pembelian dan tombol **Tambah ke Keranjang** dengan notifikasi `SnackBar`.
 
-A few resources to get you started if this is your first Flutter project:
+## Struktur Proyek
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```text
+lib/
+├── data/
+│   └── product_data.dart
+├── models/
+│   └── product.dart
+├── pages/
+│   ├── product_detail_page.dart
+│   └── product_list_page.dart
+├── widgets/
+│   └── product_card.dart
+└── main.dart
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Cara Menjalankan & Menguji
+
+```bash
+flutter pub get
+flutter run
+```
+
+Untuk analisis statis dan pengujian widget:
+
+```bash
+flutter analyze
+flutter test
+```
