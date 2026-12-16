@@ -12,11 +12,9 @@ class MyApp extends StatelessWidget {
   const MyApp({
     super.key,
     this.storageService,
-    this.onPickLocalImage,
   });
 
   final ProductStorageService? storageService;
-  final Future<String?> Function()? onPickLocalImage;
 
   @override
   Widget build(BuildContext context) {
@@ -47,10 +45,7 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ),
-      home: ProductListPage(
-        storageService: storageService,
-        onPickLocalImage: onPickLocalImage,
-      ),
+      home: ProductListPage(storageService: storageService),
     );
   }
 }
