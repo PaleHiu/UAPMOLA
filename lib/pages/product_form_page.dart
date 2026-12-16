@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/product_data.dart';
 import '../models/product.dart';
-import '../services/local_image_service.dart';
 import '../widgets/product_image.dart';
 
 /// Halaman form untuk menambah produk baru atau mengubah data produk yang ada.
@@ -10,11 +10,11 @@ class ProductFormPage extends StatefulWidget {
   const ProductFormPage({
     super.key,
     this.initialProduct,
-    this.onPickLocalImage,
+    this.storageService,
   });
 
   final Product? initialProduct;
-  final Future<String?> Function()? onPickLocalImage;
+  final ProductStorageService? storageService;
 
   @override
   State<ProductFormPage> createState() => _ProductFormPageState();
@@ -22,16 +22,18 @@ class ProductFormPage extends StatefulWidget {
 
 class _ProductFormPageState extends State<ProductFormPage> {
   final _formKey = GlobalKey<FormState>();
-  final LocalImageService _localImageService = LocalImageService();
+  late final ProductStorageService _storageService =
+      widget.storageService ?? ProductStorageService();
 
-  late final TextEditingController _imagePathController;
   late final TextEditingController _nameController;
   late final TextEditingController _priceController;
   late final TextEditingController _stockController;
   late final TextEditingController _descriptionController;
   late final TextEditingController _specsController;
 
-  bool _isPickingImage = false;
+  String _selectedImagePath = '';
+  bool _isRandomizingImage = false;
+  bool _isSubmitting = false;
 
   bool get _isEditing => widget.initialProduct != null;
 
@@ -39,7 +41,11 @@ class _ProductFormPageState extends State<ProductFormPage> {
   void initState() {
     super.initState();
     final product = widget.initialProduct;
-    _imagePathController = TextEditingController(text: product?.imagePath ?? '');
+    if (_isEditing) {
+      _selectedImagePath = product!.imagePath;
+    } else {
+      _pickRandomImage();
+    }
     _nameController = TextEditingController(text: product?.name ?? '');
     _priceController = TextEditingController(
       text: product != null ? product.price.toString() : '',
@@ -57,7 +63,6 @@ class _ProductFormPageState extends State<ProductFormPage> {
 
   @override
   void dispose() {
-    _imagePathController.dispose();
     _nameController.dispose();
     _priceController.dispose();
     _stockController.dispose();
@@ -69,22 +74,6 @@ class _ProductFormPageState extends State<ProductFormPage> {
   String? _validateRequiredText(String? value, String fieldName) {
     if (value == null || value.trim().isEmpty) {
       return '$fieldName wajib diisi';
-    }
-    return null;
-  }
-
-  String? _validateImagePath(String? value) {
-    final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) {
-      return null;
-    }
-
-    final lower = trimmed.toLowerCase();
-    if (lower.startsWith('http://') || lower.startsWith('https://')) {
-      final uri = Uri.tryParse(trimmed);
-      if (uri == null || !uri.hasAuthority || uri.host.trim().isEmpty) {
-        return 'URL gambar http(s) tidak valid';
-      }
     }
     return null;
   }
@@ -137,83 +126,77 @@ class _ProductFormPageState extends State<ProductFormPage> {
     );
   }
 
-  void _selectImagePath(String path) {
-    _imagePathController.value = TextEditingValue(
-      text: path,
-      selection: TextSelection.collapsed(offset: path.length),
-    );
-  }
-
-  void _showSnackBar(String message) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Future<void> _handlePickLocalImage() async {
-    if (_isPickingImage) return;
-
-    final picker = widget.onPickLocalImage;
-    if (picker == null && !_localImageService.isLocalUploadSupported) {
-      _showSnackBar(
-        'Upload file lokal tersedia di Android/Windows. '
-        'Isi URL atau path gambar secara manual.',
-      );
-      return;
-    }
+  Future<void> _pickRandomImage() async {
+    if (_isRandomizingImage) return;
 
     setState(() {
-      _isPickingImage = true;
+      _isRandomizingImage = true;
     });
 
     try {
-      final pickedPath =
-          await (picker ?? _localImageService.pickAndSaveLocalImage)();
-      if (!mounted) return;
-
-      final trimmed = pickedPath?.trim() ?? '';
-      if (trimmed.isNotEmpty) {
-        _selectImagePath(trimmed);
-      }
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      final message = error.message?.trim();
-      _showSnackBar(
-        (message != null && message.isNotEmpty)
-            ? message
-            : 'Gagal memilih gambar dari perangkat.',
+      final picked = await _storageService.pickRandomApiImage(
+        excludePath: _selectedImagePath,
       );
+      if (mounted && picked.trim().isNotEmpty) {
+        setState(() {
+          _selectedImagePath = picked.trim();
+        });
+      }
     } catch (_) {
-      if (!mounted) return;
-      _showSnackBar('Gagal memproses gambar lokal. Silakan coba lagi.');
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                'Gagal mengambil gambar dari DummyJSON API. Periksa koneksi internet.',
+              ),
+            ),
+          );
+      }
     } finally {
       if (mounted) {
         setState(() {
-          _isPickingImage = false;
+          _isRandomizingImage = false;
         });
       }
     }
   }
 
-  void _submitForm() {
+  Future<void> _submitForm() async {
+    if (_isSubmitting) return;
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
 
-    final product = Product(
-      id: widget.initialProduct?.id ??
-          DateTime.now().microsecondsSinceEpoch.toString(),
-      name: _nameController.text.trim(),
-      price: int.parse(_priceController.text.trim()),
-      imagePath: _imagePathController.text.trim(),
-      description: _descriptionController.text.trim(),
-      stock: int.parse(_stockController.text.trim()),
-      specs: _parseSpecs(_specsController.text),
-    );
+    _isSubmitting = true;
+    try {
+      var imagePath = _selectedImagePath.trim();
+      if (imagePath.isEmpty) {
+        try {
+          imagePath = (await _storageService.pickRandomApiImage()).trim();
+        } catch (_) {
+          imagePath = '';
+        }
+      }
+      if (!mounted) return;
 
-    Navigator.of(context).pop<Product>(product);
+      final product = Product(
+        id: widget.initialProduct?.id ??
+            DateTime.now().microsecondsSinceEpoch.toString(),
+        name: _nameController.text.trim(),
+        price: int.parse(_priceController.text.trim()),
+        imagePath: imagePath,
+        description: _descriptionController.text.trim(),
+        stock: int.parse(_stockController.text.trim()),
+        specs: _parseSpecs(_specsController.text),
+      );
+
+      Navigator.of(context).pop<Product>(product);
+    } finally {
+      _isSubmitting = false;
+    }
   }
 
   @override
@@ -241,77 +224,47 @@ class _ProductFormPageState extends State<ProductFormPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                ValueListenableBuilder<TextEditingValue>(
-                  valueListenable: _imagePathController,
-                  builder: (context, imageValue, _) {
-                    final currentPath = imageValue.text.trim();
-
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: colorScheme.outlineVariant,
-                            ),
-                          ),
-                          child: ProductImage(
-                            imagePath: currentPath,
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: colorScheme.outlineVariant,
+                    ),
+                  ),
+                  child: (_isRandomizingImage && _selectedImagePath.isEmpty)
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(15),
+                          child: Container(
                             width: double.infinity,
                             height: 160,
-                            borderRadius: BorderRadius.circular(15),
-                            fallbackLabel: 'Pratinjau Gambar',
+                            color: colorScheme.surfaceContainerHighest,
+                            alignment: Alignment.center,
+                            child: const CircularProgressIndicator(),
                           ),
+                        )
+                      : ProductImage(
+                          imagePath: _selectedImagePath,
+                          width: double.infinity,
+                          height: 160,
+                          borderRadius: BorderRadius.circular(15),
+                          fallbackLabel: 'Pratinjau Gambar',
                         ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            FilledButton.tonalIcon(
-                              onPressed: _isPickingImage
-                                  ? null
-                                  : _handlePickLocalImage,
-                              icon: _isPickingImage
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.upload_file_outlined),
-                              label: Text(
-                                _isPickingImage
-                                    ? 'Memilih...'
-                                    : 'Upload Gambar Lokal',
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed:
-                                  (!_isPickingImage && currentPath.isNotEmpty)
-                                      ? () => _selectImagePath('')
-                                      : null,
-                              icon: const Icon(Icons.delete_outline),
-                              label: const Text('Hapus Gambar'),
-                            ),
-                          ],
-                        ),
-                      ],
-                    );
-                  },
                 ),
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: _imagePathController,
-                  decoration: _buildDecoration(
-                    labelText: 'URL / Path Gambar (Opsional)',
-                    hintText: 'https://... atau path file lokal',
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.tonalIcon(
+                    onPressed: _isRandomizingImage ? null : _pickRandomImage,
+                    icon: const Icon(Icons.shuffle),
+                    label: const Text('Acak Gambar'),
                   ),
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.next,
-                  validator: _validateImagePath,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Gambar diambil acak dari DummyJSON API',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 TextFormField(

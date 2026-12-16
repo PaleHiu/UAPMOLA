@@ -11,11 +11,9 @@ class ProductListPage extends StatefulWidget {
   const ProductListPage({
     super.key,
     this.storageService,
-    this.onPickLocalImage,
   });
 
   final ProductStorageService? storageService;
-  final Future<String?> Function()? onPickLocalImage;
 
   @override
   State<ProductListPage> createState() => _ProductListPageState();
@@ -28,6 +26,7 @@ class _ProductListPageState extends State<ProductListPage> {
   late final ProductStorageService _storageService;
   List<Product> _products = <Product>[];
   bool _isLoading = true;
+  String? _loadError;
   String _searchQuery = '';
 
   @override
@@ -44,12 +43,27 @@ class _ProductListPageState extends State<ProductListPage> {
   }
 
   Future<void> _loadProducts() async {
-    final loaded = await _storageService.loadProducts();
-    if (!mounted) return;
     setState(() {
-      _products = loaded;
-      _isLoading = false;
+      _isLoading = true;
+      _loadError = null;
     });
+
+    try {
+      final loaded = await _storageService.loadProducts();
+      if (!mounted) return;
+      setState(() {
+        _products = loaded;
+        _isLoading = false;
+        _loadError = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadError =
+            'Gagal memuat data dari DummyJSON API. Periksa koneksi internet Anda.';
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _persistProducts() async {
@@ -94,7 +108,7 @@ class _ProductListPageState extends State<ProductListPage> {
     final created = await Navigator.of(context).push<Product>(
       MaterialPageRoute<Product>(
         builder: (context) => ProductFormPage(
-          onPickLocalImage: widget.onPickLocalImage,
+          storageService: _storageService,
         ),
       ),
     );
@@ -102,6 +116,7 @@ class _ProductListPageState extends State<ProductListPage> {
 
     setState(() {
       _products = <Product>[created, ..._products];
+      _loadError = null;
     });
     await _persistProducts();
     _showFeedback('${created.name} ditambahkan ke katalog.');
@@ -113,7 +128,7 @@ class _ProductListPageState extends State<ProductListPage> {
       MaterialPageRoute<Product>(
         builder: (context) => ProductFormPage(
           initialProduct: product,
-          onPickLocalImage: widget.onPickLocalImage,
+          storageService: _storageService,
         ),
       ),
     );
@@ -163,15 +178,22 @@ class _ProductListPageState extends State<ProductListPage> {
   }
 
   Future<void> _resetToDefaults() async {
-    final defaults = await _storageService.resetToDefaults();
-    if (!mounted) return;
-    setState(() {
-      _products = defaults;
-      _favoriteIds.clear();
-      _searchController.clear();
-      _searchQuery = '';
-    });
-    _showFeedback('Data produk dikembalikan ke default.');
+    try {
+      final defaults = await _storageService.resetToDefaults();
+      if (!mounted) return;
+      setState(() {
+        _products = defaults;
+        _loadError = null;
+        _favoriteIds.clear();
+        _searchController.clear();
+        _searchQuery = '';
+      });
+      _showFeedback('Data produk dikembalikan ke default.');
+    } catch (_) {
+      _showFeedback(
+        'Gagal memuat ulang data DummyJSON API. Periksa koneksi internet.',
+      );
+    }
   }
 
   Future<void> _confirmResetToDefaults() async {
@@ -253,120 +275,185 @@ class _ProductListPageState extends State<ProductListPage> {
         child: const Icon(Icons.add),
       ),
       body: SafeArea(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : _products.isEmpty
-                ? _EmptyCatalogState(
-                    onAddPressed: _createProduct,
-                    onResetPressed: _resetToDefaults,
-                  )
-                : Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                        child: TextField(
-                          controller: _searchController,
-                          onChanged: (value) =>
-                              setState(() => _searchQuery = value),
-                          decoration: InputDecoration(
-                            hintText: 'Cari nama produk...',
-                            prefixIcon: const Icon(Icons.search),
-                            suffixIcon: _searchQuery.isNotEmpty
-                                ? IconButton(
-                                    tooltip: 'Hapus pencarian',
-                                    icon: const Icon(Icons.clear),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _searchQuery = '');
-                                    },
-                                  )
-                                : null,
-                            filled: true,
-                            fillColor: colorScheme.surfaceContainerHighest
-                                .withValues(alpha: 0.5),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                          ),
-                        ),
+        child: _buildBody(colorScheme, items),
+      ),
+    );
+  }
+
+  Widget _buildBody(ColorScheme colorScheme, List<Product> items) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (_loadError != null && _products.isEmpty) {
+      return _ApiErrorState(
+        message: _loadError!,
+        onRetryPressed: _loadProducts,
+        onAddPressed: _createProduct,
+      );
+    }
+    if (_products.isEmpty) {
+      return _EmptyCatalogState(
+        onAddPressed: _createProduct,
+        onResetPressed: _resetToDefaults,
+      );
+    }
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: TextField(
+            controller: _searchController,
+            onChanged: (value) => setState(() => _searchQuery = value),
+            decoration: InputDecoration(
+              hintText: 'Cari nama produk...',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _searchQuery.isNotEmpty
+                  ? IconButton(
+                      tooltip: 'Hapus pencarian',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    )
+                  : null,
+              filled: true,
+              fillColor:
+                  colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide.none,
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Menampilkan ${items.length} produk',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 4,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: items.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.search_off_rounded,
+                          size: 48,
+                          color: colorScheme.onSurfaceVariant,
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Menampilkan ${items.length} produk',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
+                        const SizedBox(height: 12),
+                        Text(
+                          'Produk tidak ditemukan',
+                          style: Theme.of(context).textTheme.titleMedium,
+                          textAlign: TextAlign.center,
                         ),
-                      ),
-                      Expanded(
-                        child: items.isEmpty
-                            ? Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(24),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.search_off_rounded,
-                                        size: 48,
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        'Produk tidak ditemukan',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium,
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              )
-                            : ListView.builder(
-                                padding:
-                                    const EdgeInsets.fromLTRB(16, 4, 16, 88),
-                                itemCount: items.length,
-                                itemBuilder: (context, index) {
-                                  final product = items[index];
-                                  return Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: ProductCard(
-                                      product: product,
-                                      isFavorite:
-                                          _favoriteIds.contains(product.id),
-                                      onTap: () => _openProductDetail(product),
-                                      onFavoriteToggle: () =>
-                                          _toggleFavorite(product.id),
-                                      onEdit: () => _editProduct(product),
-                                      onDelete: () =>
-                                          _confirmAndDeleteProduct(product),
-                                    ),
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final product = items[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: ProductCard(
+                        product: product,
+                        isFavorite: _favoriteIds.contains(product.id),
+                        onTap: () => _openProductDetail(product),
+                        onFavoriteToggle: () => _toggleFavorite(product.id),
+                        onEdit: () => _editProduct(product),
+                        onDelete: () => _confirmAndDeleteProduct(product),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CatalogStatusView extends StatelessWidget {
+  const _CatalogStatusView({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.message,
+    required this.actions,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String message;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 64,
+              color: iconColor,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              style: textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              message,
+              style: textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: actions,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -383,57 +470,58 @@ class _EmptyCatalogState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.inventory_2_outlined,
-              size: 64,
-              color: colorScheme.primary,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Belum ada produk',
-              style: textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Tambahkan data produk secara manual melalui tombol di bawah atau tombol +.',
-              style: textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                FilledButton.icon(
-                  onPressed: onAddPressed,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Tambah Produk'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: onResetPressed,
-                  icon: const Icon(Icons.restart_alt),
-                  label: const Text('Muat Data Default'),
-                ),
-              ],
-            ),
-          ],
+    return _CatalogStatusView(
+      icon: Icons.inventory_2_outlined,
+      iconColor: Theme.of(context).colorScheme.primary,
+      title: 'Belum ada produk',
+      message:
+          'Tambahkan data produk secara manual melalui tombol di bawah atau tombol +.',
+      actions: [
+        FilledButton.icon(
+          onPressed: onAddPressed,
+          icon: const Icon(Icons.add),
+          label: const Text('Tambah Produk'),
         ),
-      ),
+        OutlinedButton.icon(
+          onPressed: onResetPressed,
+          icon: const Icon(Icons.restart_alt),
+          label: const Text('Muat Data Default'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ApiErrorState extends StatelessWidget {
+  const _ApiErrorState({
+    required this.message,
+    required this.onRetryPressed,
+    required this.onAddPressed,
+  });
+
+  final String message;
+  final VoidCallback onRetryPressed;
+  final VoidCallback onAddPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CatalogStatusView(
+      icon: Icons.wifi_off_rounded,
+      iconColor: Theme.of(context).colorScheme.error,
+      title: 'Gagal terhubung ke server',
+      message: message,
+      actions: [
+        FilledButton.icon(
+          onPressed: onRetryPressed,
+          icon: const Icon(Icons.refresh),
+          label: const Text('Coba Lagi'),
+        ),
+        OutlinedButton.icon(
+          onPressed: onAddPressed,
+          icon: const Icon(Icons.add),
+          label: const Text('Tambah Produk'),
+        ),
+      ],
     );
   }
 }
