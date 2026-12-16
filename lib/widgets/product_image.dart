@@ -1,9 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'product_image_builder_stub.dart'
-    if (dart.library.io) 'product_image_builder_io.dart';
-
-/// Widget gambar produk yang mendukung file upload lokal, aset, URL jaringan, dan fallback aman.
+/// Widget gambar produk yang mendukung aset lokal, URL jaringan, dan fallback aman.
 class ProductImage extends StatelessWidget {
   const ProductImage({
     super.key,
@@ -25,11 +22,6 @@ class ProductImage extends StatelessWidget {
   bool get _isNetworkUrl {
     final lower = imagePath.trim().toLowerCase();
     return lower.startsWith('http://') || lower.startsWith('https://');
-  }
-
-  bool get _isAssetPath {
-    final trimmed = imagePath.trim();
-    return trimmed.startsWith('assets/');
   }
 
   Widget _buildFallback(
@@ -63,7 +55,7 @@ class ProductImage extends StatelessWidget {
         fit: fit,
         errorBuilder: _buildFallback,
       );
-    } else if (_isAssetPath) {
+    } else {
       content = Image.asset(
         trimmedPath,
         width: width,
@@ -71,19 +63,6 @@ class ProductImage extends StatelessWidget {
         fit: fit,
         errorBuilder: _buildFallback,
       );
-    } else {
-      content = buildLocalFileImage(
-            trimmedPath,
-            width: width,
-            height: height,
-            fit: fit,
-            errorBuilder: _buildFallback,
-          ) ??
-          _ImageFallback(
-            width: width,
-            height: height,
-            label: fallbackLabel,
-          );
     }
 
     if (borderRadius != null) {

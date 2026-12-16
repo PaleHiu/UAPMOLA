@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 
@@ -38,6 +39,34 @@ class ProductStorageService {
     } catch (_) {
       return <Product>[];
     }
+  }
+
+  /// Mengambil daftar unik path gambar dari file dummy JSON default.
+  Future<List<String>> loadDefaultImagePaths() async {
+    final defaults = await loadDefaultProducts();
+    return defaults
+        .map((product) => product.imagePath.trim())
+        .where((path) => path.isNotEmpty)
+        .toSet()
+        .toList();
+  }
+
+  /// Memilih 1 gambar acak dari dummy JSON dan menghindari pengulangan berurutan.
+  Future<String> pickRandomDefaultImagePath({
+    String? excludePath,
+    Random? random,
+  }) async {
+    final paths = await loadDefaultImagePaths();
+    if (paths.isEmpty) {
+      return '';
+    }
+
+    final excluded = excludePath?.trim() ?? '';
+    final candidates = (excluded.isNotEmpty && paths.length > 1)
+        ? paths.where((path) => path != excluded).toList()
+        : paths;
+    final rng = random ?? Random();
+    return candidates[rng.nextInt(candidates.length)];
   }
 
   /// Memuat data produk dari storage lokal, atau dummy JSON bila storage lokal belum ada.
