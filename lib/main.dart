@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'data/product_data.dart';
 import 'pages/product_list_page.dart';
 
 void main() {
@@ -8,7 +9,14 @@ void main() {
 
 /// Root widget aplikasi katalog dan detail produk.
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({
+    super.key,
+    this.storageService,
+    this.onPickLocalImage,
+  });
+
+  final ProductStorageService? storageService;
+  final Future<String?> Function()? onPickLocalImage;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +47,10 @@ class MyApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const ProductListPage(),
+      home: ProductListPage(
+        storageService: storageService,
+        onPickLocalImage: onPickLocalImage,
+      ),
     );
   }
 }

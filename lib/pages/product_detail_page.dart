@@ -1,39 +1,49 @@
 import 'package:flutter/material.dart';
 
 import '../models/product.dart';
+import '../widgets/product_image.dart';
 
-/// Halaman detail produk Material 3 dengan toggle favorit dan pemilih jumlah keranjang.
+/// Halaman detail produk Material 3 dengan toggle favorit, aksi CRUD, dan pemilih jumlah keranjang.
 class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({
     super.key,
     required this.product,
     this.initialFavorite = false,
     this.onFavoriteChanged,
+    this.onEditPressed,
+    this.onDeleteConfirmed,
   });
 
   final Product product;
   final bool initialFavorite;
   final ValueChanged<bool>? onFavoriteChanged;
+  final Future<Product?> Function(Product currentProduct)? onEditPressed;
+  final Future<void> Function(Product currentProduct)? onDeleteConfirmed;
 
   @override
   State<ProductDetailPage> createState() => _ProductDetailPageState();
 }
 
 class _ProductDetailPageState extends State<ProductDetailPage> {
+  late Product _product;
   late bool _isFavorite;
   int _quantity = 1;
 
-  int get _maxQuantity => widget.product.stock > 0 ? widget.product.stock : 1;
+  int get _maxQuantity => _product.stock > 0 ? _product.stock : 1;
 
   @override
   void initState() {
     super.initState();
+    _product = widget.product;
     _isFavorite = widget.initialFavorite;
   }
 
   @override
   void didUpdateWidget(covariant ProductDetailPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.product != widget.product) {
+      _product = widget.product;
+    }
     if (oldWidget.initialFavorite != widget.initialFavorite) {
       _isFavorite = widget.initialFavorite;
     }
@@ -47,6 +57,58 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
       _isFavorite = !_isFavorite;
     });
     widget.onFavoriteChanged?.call(_isFavorite);
+  }
+
+  Future<void> _handleEdit() async {
+    final onEditPressed = widget.onEditPressed;
+    if (onEditPressed == null) return;
+
+    final updated = await onEditPressed(_product);
+    if (!mounted || updated == null) return;
+
+    setState(() {
+      _product = updated;
+      _quantity = _quantity.clamp(1, _maxQuantity);
+    });
+  }
+
+  Future<void> _handleDelete() async {
+    final onDeleteConfirmed = widget.onDeleteConfirmed;
+    if (onDeleteConfirmed == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        final dialogColorScheme = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: const Text('Hapus Produk'),
+          content: Text(
+            'Apakah Anda yakin ingin menghapus "${_product.name}"?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              style: FilledButton.styleFrom(
+                backgroundColor: dialogColorScheme.error,
+                foregroundColor: dialogColorScheme.onError,
+              ),
+              child: const Text('Hapus'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed != true) return;
+
+    await onDeleteConfirmed(_product);
+    if (mounted) {
+      Navigator.of(context).pop(true);
+    }
   }
 
   void _decrementQuantity() {
@@ -71,7 +133,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
         SnackBar(
           behavior: SnackBarBehavior.floating,
           content: Text(
-            '${widget.product.name} (${_quantity}x) ditambahkan ke keranjang.',
+            '${_product.name} (${_quantity}x) ditambahkan ke keranjang.',
           ),
         ),
       );
@@ -82,7 +144,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;
-    final product = widget.product;
+    final product = _product;
 
     return Scaffold(
       appBar: AppBar(
@@ -96,6 +158,18 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               color: _isFavorite ? colorScheme.error : null,
             ),
           ),
+          if (widget.onEditPressed != null)
+            IconButton(
+              onPressed: _handleEdit,
+              tooltip: 'Ubah produk',
+              icon: const Icon(Icons.edit_outlined),
+            ),
+          if (widget.onDeleteConfirmed != null)
+            IconButton(
+              onPressed: _handleDelete,
+              tooltip: 'Hapus produk',
+              icon: const Icon(Icons.delete_outline),
+            ),
         ],
       ),
       body: SingleChildScrollView(
@@ -105,30 +179,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           children: [
             _ProductImageCard(
               imagePath: product.imagePath,
-              category: product.category,
+              productName: product.name,
             ),
             const SizedBox(height: 16),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Chip(
-                  label: Text(product.category),
-                  visualDensity: VisualDensity.compact,
-                  backgroundColor: colorScheme.secondaryContainer,
-                  labelStyle: textTheme.labelMedium?.copyWith(
-                    color: colorScheme.onSecondaryContainer,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  side: BorderSide.none,
-                ),
-                _RatingAndStockBadge(
-                  rating: product.rating,
-                  stock: product.stock,
-                ),
-              ],
-            ),
+            _StockBadge(stock: product.stock),
             const SizedBox(height: 12),
             Text(
               product.name,
@@ -203,16 +257,15 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
 class _ProductImageCard extends StatelessWidget {
   const _ProductImageCard({
     required this.imagePath,
-    required this.category,
+    required this.productName,
   });
 
   final String imagePath;
-  final String category;
+  final String productName;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
 
     return Container(
       height: 260,
@@ -223,101 +276,57 @@ class _ProductImageCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: colorScheme.outlineVariant),
       ),
-      child: Image.asset(
-        imagePath,
+      child: ProductImage(
+        imagePath: imagePath,
+        width: double.infinity,
+        height: 260,
         fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.inventory_2_outlined,
-                    size: 48,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    category,
-                    textAlign: TextAlign.center,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+        fallbackLabel: productName,
       ),
     );
   }
 }
 
-class _RatingAndStockBadge extends StatelessWidget {
-  const _RatingAndStockBadge({
-    required this.rating,
-    required this.stock,
-  });
+class _StockBadge extends StatelessWidget {
+  const _StockBadge({required this.stock});
 
-  final double rating;
   final int stock;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final fullStars = rating.floor().clamp(0, 5);
+    final isOutOfStock = stock <= 0;
+    final foregroundColor =
+        isOutOfStock ? colorScheme.error : colorScheme.onSurfaceVariant;
+    final borderColor =
+        isOutOfStock ? colorScheme.error : colorScheme.outlineVariant;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colorScheme.outlineVariant),
+        border: Border.all(color: borderColor),
       ),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: List.generate(
-              5,
-              (index) {
-                final icon = index < fullStars
-                    ? Icons.star_rounded
-                    : (index < rating
-                        ? Icons.star_half_rounded
-                        : Icons.star_border_rounded);
-                return Icon(
-                  icon,
-                  size: 16,
-                  color: Colors.amber.shade700,
-                );
-              },
-            ),
+          Icon(
+            Icons.inventory_2_outlined,
+            size: 16,
+            color: foregroundColor,
           ),
-          Text(
-            rating.toStringAsFixed(1),
-            style: textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          Text(
-            '•',
-            style: textTheme.labelMedium?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-          Text(
-            'Stok: $stock',
-            style: textTheme.labelMedium?.copyWith(
-              color: stock > 0 ? colorScheme.onSurfaceVariant : colorScheme.error,
-              fontWeight: FontWeight.w500,
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              'Stok: $stock',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.labelMedium?.copyWith(
+                color: foregroundColor,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],

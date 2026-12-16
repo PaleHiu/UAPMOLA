@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/product.dart';
+import 'product_image.dart';
 
 /// Kartu produk bergaya Material 3 untuk menampilkan ringkasan item pada katalog.
 class ProductCard extends StatelessWidget {
@@ -10,12 +11,16 @@ class ProductCard extends StatelessWidget {
     required this.isFavorite,
     required this.onTap,
     required this.onFavoriteToggle,
+    this.onEdit,
+    this.onDelete,
   });
 
   final Product product;
   final bool isFavorite;
   final VoidCallback onTap;
   final VoidCallback onFavoriteToggle;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +28,7 @@ class ProductCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final textTheme = theme.textTheme;
     final cardBorderRadius = BorderRadius.circular(16);
+    final hasMenu = onEdit != null || onDelete != null;
 
     return Card(
       elevation: 1,
@@ -38,7 +44,7 @@ class ProductCard extends StatelessWidget {
             children: [
               _ProductThumbnail(
                 imagePath: product.imagePath,
-                colorScheme: colorScheme,
+                fallbackLabel: product.name,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -47,31 +53,38 @@ class ProductCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Flexible(
-                          child: _CategoryBadge(
-                            category: product.category,
-                            colorScheme: colorScheme,
-                            textTheme: textTheme,
+                        Expanded(
+                          child: Text(
+                            product.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        _RatingIndicator(
-                          rating: product.rating,
-                          textTheme: textTheme,
-                        ),
+                        if (hasMenu) ...[
+                          const SizedBox(width: 4),
+                          _ProductActionMenu(
+                            onEdit: onEdit,
+                            onDelete: onDelete,
+                            colorScheme: colorScheme,
+                          ),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
-                      product.name,
-                      maxLines: 2,
+                      'Stok: ${product.stock}',
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
                         Expanded(
@@ -92,9 +105,7 @@ class ProductCard extends StatelessWidget {
                               : 'Tambah ke favorit',
                           visualDensity: VisualDensity.compact,
                           icon: Icon(
-                            isFavorite
-                                ? Icons.favorite
-                                : Icons.favorite_border,
+                            isFavorite ? Icons.favorite : Icons.favorite_border,
                             color: isFavorite
                                 ? colorScheme.error
                                 : colorScheme.onSurfaceVariant,
@@ -114,98 +125,82 @@ class ProductCard extends StatelessWidget {
 }
 
 class _ProductThumbnail extends StatelessWidget {
-  const _ProductThumbnail({
-    required this.imagePath,
-    required this.colorScheme,
-  });
+  const _ProductThumbnail({required this.imagePath, this.fallbackLabel});
 
   final String imagePath;
-  final ColorScheme colorScheme;
+  final String? fallbackLabel;
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
+    return ProductImage(
+      imagePath: imagePath,
+      width: 96,
+      height: 96,
+      fit: BoxFit.cover,
       borderRadius: BorderRadius.circular(12),
-      child: Image.asset(
-        imagePath,
-        width: 96,
-        height: 96,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) {
-          return Container(
-            width: 96,
-            height: 96,
-            color: colorScheme.surfaceContainerHighest,
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.image_not_supported_outlined,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          );
-        },
-      ),
+      fallbackLabel: fallbackLabel,
     );
   }
 }
 
-class _CategoryBadge extends StatelessWidget {
-  const _CategoryBadge({
-    required this.category,
+class _ProductActionMenu extends StatelessWidget {
+  const _ProductActionMenu({
+    required this.onEdit,
+    required this.onDelete,
     required this.colorScheme,
-    required this.textTheme,
   });
 
-  final String category;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
   final ColorScheme colorScheme;
-  final TextTheme textTheme;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(8),
+    return PopupMenuButton<String>(
+      tooltip: 'Menu produk',
+      icon: Icon(
+        Icons.more_vert,
+        size: 20,
+        color: colorScheme.onSurfaceVariant,
       ),
-      child: Text(
-        category,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: textTheme.labelSmall?.copyWith(
-          color: colorScheme.onSecondaryContainer,
-          fontWeight: FontWeight.w600,
-        ),
+      padding: EdgeInsets.zero,
+      style: IconButton.styleFrom(
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(32, 32),
+        padding: EdgeInsets.zero,
       ),
-    );
-  }
-}
-
-class _RatingIndicator extends StatelessWidget {
-  const _RatingIndicator({
-    required this.rating,
-    required this.textTheme,
-  });
-
-  final double rating;
-  final TextTheme textTheme;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          Icons.star_rounded,
-          size: 16,
-          color: Colors.amber.shade700,
-        ),
-        const SizedBox(width: 2),
-        Text(
-          rating.toStringAsFixed(1),
-          style: textTheme.labelMedium?.copyWith(
-            fontWeight: FontWeight.w600,
+      onSelected: (value) {
+        if (value == 'edit') {
+          onEdit?.call();
+        } else if (value == 'delete') {
+          onDelete?.call();
+        }
+      },
+      itemBuilder: (context) => [
+        if (onEdit != null)
+          const PopupMenuItem<String>(
+            value: 'edit',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.edit_outlined, size: 18),
+                SizedBox(width: 8),
+                Text('Ubah'),
+              ],
+            ),
           ),
-        ),
+        if (onDelete != null)
+          PopupMenuItem<String>(
+            value: 'delete',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.delete_outline, size: 18, color: colorScheme.error),
+                const SizedBox(width: 8),
+                Text('Hapus', style: TextStyle(color: colorScheme.error)),
+              ],
+            ),
+          ),
       ],
     );
   }

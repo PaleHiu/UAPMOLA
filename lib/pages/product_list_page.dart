@@ -4,15 +4,18 @@ import '../data/product_data.dart';
 import '../models/product.dart';
 import '../widgets/product_card.dart';
 import 'product_detail_page.dart';
+import 'product_form_page.dart';
 
-/// Halaman daftar/katalog produk yang menampilkan daftar produk dengan ListView.builder.
+/// Halaman katalog produk dengan fitur CRUD manual penuh dan ListView.builder.
 class ProductListPage extends StatefulWidget {
   const ProductListPage({
     super.key,
-    this.products = manualProducts,
+    this.storageService,
+    this.onPickLocalImage,
   });
 
-  final List<Product> products;
+  final ProductStorageService? storageService;
+  final Future<String?> Function()? onPickLocalImage;
 
   @override
   State<ProductListPage> createState() => _ProductListPageState();
@@ -21,7 +24,18 @@ class ProductListPage extends StatefulWidget {
 class _ProductListPageState extends State<ProductListPage> {
   final TextEditingController _searchController = TextEditingController();
   final Set<String> _favoriteIds = <String>{};
+
+  late final ProductStorageService _storageService;
+  List<Product> _products = <Product>[];
+  bool _isLoading = true;
   String _searchQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _storageService = widget.storageService ?? ProductStorageService();
+    _loadProducts();
+  }
 
   @override
   void dispose() {
@@ -29,15 +43,39 @@ class _ProductListPageState extends State<ProductListPage> {
     super.dispose();
   }
 
+  Future<void> _loadProducts() async {
+    final loaded = await _storageService.loadProducts();
+    if (!mounted) return;
+    setState(() {
+      _products = loaded;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _persistProducts() async {
+    await _storageService.saveProducts(_products);
+  }
+
   List<Product> get _filteredProducts {
     final query = _searchQuery.trim().toLowerCase();
     if (query.isEmpty) {
-      return widget.products;
+      return _products;
     }
-    return widget.products.where((product) {
-      return product.name.toLowerCase().contains(query) ||
-          product.category.toLowerCase().contains(query);
+    return _products.where((product) {
+      return product.name.toLowerCase().contains(query);
     }).toList();
+  }
+
+  void _showFeedback(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(message),
+        ),
+      );
   }
 
   void _toggleFavorite(String productId, [bool? forceValue]) {
@@ -51,13 +89,127 @@ class _ProductListPageState extends State<ProductListPage> {
     });
   }
 
+  Future<void> _createProduct() async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final created = await Navigator.of(context).push<Product>(
+      MaterialPageRoute<Product>(
+        builder: (context) => ProductFormPage(
+          onPickLocalImage: widget.onPickLocalImage,
+        ),
+      ),
+    );
+    if (created == null) return;
+
+    setState(() {
+      _products = <Product>[created, ..._products];
+    });
+    await _persistProducts();
+    _showFeedback('${created.name} ditambahkan ke katalog.');
+  }
+
+  Future<Product?> _editProduct(Product product) async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final updated = await Navigator.of(context).push<Product>(
+      MaterialPageRoute<Product>(
+        builder: (context) => ProductFormPage(
+          initialProduct: product,
+          onPickLocalImage: widget.onPickLocalImage,
+        ),
+      ),
+    );
+    if (updated == null) return null;
+
+    setState(() {
+      _products = _products
+          .map((item) => item.id == updated.id ? updated : item)
+          .toList();
+    });
+    await _persistProducts();
+    _showFeedback('${updated.name} berhasil diperbarui.');
+    return updated;
+  }
+
+  Future<void> _deleteProduct(Product product) async {
+    setState(() {
+      _products = _products.where((item) => item.id != product.id).toList();
+      _favoriteIds.remove(product.id);
+    });
+    await _persistProducts();
+    _showFeedback('${product.name} dihapus dari katalog.');
+  }
+
+  Future<void> _confirmAndDeleteProduct(Product product) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Hapus Produk'),
+        content: Text('Yakin ingin menghapus "${product.name}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await _deleteProduct(product);
+    }
+  }
+
+  Future<void> _resetToDefaults() async {
+    final defaults = await _storageService.resetToDefaults();
+    if (!mounted) return;
+    setState(() {
+      _products = defaults;
+      _favoriteIds.clear();
+      _searchController.clear();
+      _searchQuery = '';
+    });
+    _showFeedback('Data produk dikembalikan ke default.');
+  }
+
+  Future<void> _confirmResetToDefaults() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Reset ke Data Default'),
+        content: const Text(
+          'Kembalikan daftar produk ke data default dari dummy JSON? Perubahan CRUD saat ini akan ditimpa.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Reset'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      await _resetToDefaults();
+    }
+  }
+
   Future<void> _openProductDetail(Product product) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
         builder: (context) => ProductDetailPage(
           product: product,
           initialFavorite: _favoriteIds.contains(product.id),
           onFavoriteChanged: (isFav) => _toggleFavorite(product.id, isFav),
+          onEditPressed: _editProduct,
+          onDeleteConfirmed: _deleteProduct,
         ),
       ),
     );
@@ -72,6 +224,15 @@ class _ProductListPageState extends State<ProductListPage> {
       appBar: AppBar(
         title: const Text('Katalog Produk'),
         actions: [
+          IconButton(
+            tooltip: 'Reset ke default',
+            icon: const Icon(Icons.restart_alt),
+            onPressed: _isLoading
+                ? null
+                : (_products.isEmpty
+                    ? _resetToDefaults
+                    : _confirmResetToDefaults),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Chip(
@@ -86,97 +247,189 @@ class _ProductListPageState extends State<ProductListPage> {
           ),
         ],
       ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _createProduct,
+        tooltip: 'Tambah produk',
+        child: const Icon(Icons.add),
+      ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: TextField(
-                controller: _searchController,
-                onChanged: (value) => setState(() => _searchQuery = value),
-                decoration: InputDecoration(
-                  hintText: 'Cari nama atau kategori produk...',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          tooltip: 'Hapus pencarian',
-                          icon: const Icon(Icons.clear),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: colorScheme.surfaceContainerHighest.withValues(
-                    alpha: 0.5,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Menampilkan ${items.length} produk',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: items.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.search_off_rounded,
-                              size: 48,
-                              color: colorScheme.onSurfaceVariant,
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : _products.isEmpty
+                ? _EmptyCatalogState(
+                    onAddPressed: _createProduct,
+                    onResetPressed: _resetToDefaults,
+                  )
+                : Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                        child: TextField(
+                          controller: _searchController,
+                          onChanged: (value) =>
+                              setState(() => _searchQuery = value),
+                          decoration: InputDecoration(
+                            hintText: 'Cari nama produk...',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _searchQuery.isNotEmpty
+                                ? IconButton(
+                                    tooltip: 'Hapus pencarian',
+                                    icon: const Icon(Icons.clear),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      setState(() => _searchQuery = '');
+                                    },
+                                  )
+                                : null,
+                            filled: true,
+                            fillColor: colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.5),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide.none,
                             ),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Produk tidak ditemukan',
-                              style: Theme.of(context).textTheme.titleMedium,
-                              textAlign: TextAlign.center,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Menampilkan ${items.length} produk',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ],
                         ),
                       ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                      itemCount: items.length,
-                      itemBuilder: (context, index) {
-                        final product = items[index];
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: ProductCard(
-                            product: product,
-                            isFavorite: _favoriteIds.contains(product.id),
-                            onTap: () => _openProductDetail(product),
-                            onFavoriteToggle: () => _toggleFavorite(product.id),
-                          ),
-                        );
-                      },
-                    ),
+                      Expanded(
+                        child: items.isEmpty
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.search_off_rounded,
+                                        size: 48,
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'Produk tidak ditemukan',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : ListView.builder(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 4, 16, 88),
+                                itemCount: items.length,
+                                itemBuilder: (context, index) {
+                                  final product = items[index];
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: ProductCard(
+                                      product: product,
+                                      isFavorite:
+                                          _favoriteIds.contains(product.id),
+                                      onTap: () => _openProductDetail(product),
+                                      onFavoriteToggle: () =>
+                                          _toggleFavorite(product.id),
+                                      onEdit: () => _editProduct(product),
+                                      onDelete: () =>
+                                          _confirmAndDeleteProduct(product),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
+                  ),
+      ),
+    );
+  }
+}
+
+class _EmptyCatalogState extends StatelessWidget {
+  const _EmptyCatalogState({
+    required this.onAddPressed,
+    required this.onResetPressed,
+  });
+
+  final VoidCallback onAddPressed;
+  final VoidCallback onResetPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.inventory_2_outlined,
+              size: 64,
+              color: colorScheme.primary,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Belum ada produk',
+              style: textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Tambahkan data produk secara manual melalui tombol di bawah atau tombol +.',
+              style: textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton.icon(
+                  onPressed: onAddPressed,
+                  icon: const Icon(Icons.add),
+                  label: const Text('Tambah Produk'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: onResetPressed,
+                  icon: const Icon(Icons.restart_alt),
+                  label: const Text('Muat Data Default'),
+                ),
+              ],
             ),
           ],
         ),
