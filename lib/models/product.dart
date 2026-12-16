@@ -10,6 +10,8 @@ class Product {
     required this.specs,
   });
 
+  static const int usdToIdrRate = 16000;
+
   final String id;
   final String name;
   final int price;
@@ -64,6 +66,51 @@ class Product {
       description: (json['description'] ?? '').toString(),
       stock: (json['stock'] as num?)?.toInt() ?? 0,
       specs: parsedSpecs,
+    );
+  }
+
+  /// Memetakan payload produk dari REST API DummyJSON dengan konversi harga USD -> IDR.
+  factory Product.fromDummyJson(Map<String, dynamic> json) {
+    final rawUsd = (json['price'] as num?)?.toDouble() ?? 0.0;
+    final idrPrice = (rawUsd * usdToIdrRate).round();
+
+    final thumbnail = (json['thumbnail'] ?? '').toString().trim();
+    final rawImages = json['images'];
+    final imageList = rawImages is List
+        ? rawImages
+            .map((item) => item.toString().trim())
+            .where((url) => url.isNotEmpty)
+            .toList()
+        : <String>[];
+    final selectedImage =
+        thumbnail.isNotEmpty ? thumbnail : (imageList.isNotEmpty ? imageList.first : '');
+
+    final specs = <String>[];
+    void addSpec(dynamic value) {
+      final text = (value ?? '').toString().trim();
+      if (text.isNotEmpty && !specs.contains(text)) {
+        specs.add(text);
+      }
+    }
+
+    addSpec(json['brand']);
+    addSpec(json['warrantyInformation']);
+    addSpec(json['shippingInformation']);
+    final rawTags = json['tags'];
+    if (rawTags is List) {
+      for (final tag in rawTags) {
+        addSpec(tag);
+      }
+    }
+
+    return Product(
+      id: 'dummyjson-${json['id']}',
+      name: (json['title'] ?? '').toString().trim(),
+      price: idrPrice > 0 ? idrPrice : 1,
+      imagePath: selectedImage,
+      description: (json['description'] ?? '').toString().trim(),
+      stock: (json['stock'] as num?)?.toInt() ?? 0,
+      specs: specs,
     );
   }
 
