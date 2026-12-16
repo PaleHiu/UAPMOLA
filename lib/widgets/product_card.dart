@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../models/product.dart';
 import 'product_image.dart';
 
-/// Kartu produk bergaya Material 3 untuk menampilkan ringkasan item pada katalog.
 class ProductCard extends StatelessWidget {
   const ProductCard({
     super.key,

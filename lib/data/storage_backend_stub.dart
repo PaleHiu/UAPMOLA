@@ -1,4 +1,3 @@
-/// Backend penyimpanan fallback in-memory untuk platform tanpa dart:io (mis. Web).
 class LocalJsonStorage {
   LocalJsonStorage({String? storageDirectory});
 

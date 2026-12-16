@@ -1,6 +1,5 @@
 import 'dart:io';
 
-/// Backend penyimpanan file JSON lokal untuk platform dengan dukungan dart:io.
 class LocalJsonStorage {
   LocalJsonStorage({this.storageDirectory});
 

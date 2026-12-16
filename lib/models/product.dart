@@ -1,4 +1,3 @@
-/// Model data produk untuk halaman katalog, form CRUD, dan detail produk.
 class Product {
   const Product({
     required this.id,
@@ -69,7 +68,6 @@ class Product {
     );
   }
 
-  /// Memetakan payload produk dari REST API DummyJSON dengan konversi harga USD -> IDR.
   factory Product.fromDummyJson(Map<String, dynamic> json) {
     final rawUsd = (json['price'] as num?)?.toDouble() ?? 0.0;
     final idrPrice = (rawUsd * usdToIdrRate).round();
@@ -114,7 +112,6 @@ class Product {
     );
   }
 
-  /// Mengembalikan harga terformat dalam Rupiah, mis. Rp 1.299.000.
   String get formattedPrice {
     final digits = price.toString();
     final buffer = StringBuffer();

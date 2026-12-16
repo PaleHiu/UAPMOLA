@@ -16,7 +16,6 @@ import 'package:uap_mobile/pages/product_form_page.dart';
 import 'package:uap_mobile/services/dummy_json_service.dart';
 import 'package:uap_mobile/widgets/product_card.dart';
 
-/// 1x1 transparent PNG bytes untuk respons mock gambar jaringan pada testWidgets.
 final Uint8List _transparentPngBytes = Uint8List.fromList(<int>[
   0x89,
   0x50,
@@ -146,7 +145,6 @@ final Uint8List _transparentPngBytes = Uint8List.fromList(<int>[
   0x82,
 ]);
 
-/// HttpOverrides test agar `Image.network` ke `cdn.dummyjson.com` merender PNG 1x1 tanpa error jaringan.
 class TestHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
@@ -524,7 +522,6 @@ void main() {
       configurePhoneViewport(tester);
       await pumpCatalogApp(tester);
 
-      // CREATE + Acak Gambar dari DummyJSON API
       await tester.tap(find.widgetWithIcon(FloatingActionButton, Icons.add));
       await settleWithAsyncLoad(tester);
       expect(find.byType(ProductFormPage), findsOneWidget);
@@ -581,7 +578,6 @@ void main() {
         startsWith('https://cdn.dummyjson.com/'),
       );
 
-      // READ (Detail)
       await tester.tap(find.text('Headset Studio Pro'));
       await settleWithAsyncLoad(tester);
       expect(find.byType(ProductDetailPage), findsOneWidget);
@@ -597,7 +593,6 @@ void main() {
       );
       expect(readNetworkImageUrl(tester, detailImageFinder), secondUrl);
 
-      // UPDATE dari Detail + Acak Gambar ulang
       await tester.tap(find.byIcon(Icons.edit_outlined));
       await settleWithAsyncLoad(tester);
       expect(find.byType(ProductFormPage), findsOneWidget);
@@ -636,7 +631,6 @@ void main() {
         isTrue,
       );
 
-      // DELETE dari Detail dengan dialog konfirmasi
       await tester.tap(find.byIcon(Icons.delete_outline));
       await tester.pumpAndSettle();
       expect(find.text('Hapus Produk'), findsOneWidget);

@@ -6,7 +6,6 @@ import '../services/dummy_json_service.dart';
 import 'storage_backend_stub.dart'
     if (dart.library.io) 'storage_backend_io.dart';
 
-/// Layanan penyimpanan CRUD lokal dengan sumber data default & gambar acak dari DummyJSON API.
 class ProductStorageService {
   ProductStorageService({
     String? storageDirectory,
@@ -28,12 +27,10 @@ class ProductStorageService {
         .toList();
   }
 
-  /// Mengambil daftar produk default dari DummyJSON API (`limit=30`).
   Future<List<Product>> loadDefaultProducts({int limit = 30}) {
     return _apiService.fetchDefaultProducts(limit: limit);
   }
 
-  /// Mengambil 1 URL gambar produk acak dari DummyJSON API.
   Future<String> pickRandomApiImage({
     String? excludePath,
     Random? random,
@@ -44,7 +41,6 @@ class ProductStorageService {
     );
   }
 
-  /// Memuat produk dari storage lokal jika sudah ada CRUD, atau dari DummyJSON API bila belum ada.
   Future<List<Product>> loadProducts() async {
     final rawJson = await _storage.readJson();
     if (rawJson == null) {
@@ -61,13 +57,11 @@ class ProductStorageService {
     }
   }
 
-  /// Menyimpan seluruh hasil perubahan CRUD ke storage lokal.
   Future<void> saveProducts(List<Product> products) async {
     final encoded = jsonEncode(products.map((p) => p.toJson()).toList());
     await _storage.writeJson(encoded);
   }
 
-  /// Mengambil ulang produk default dari DummyJSON API dan menyimpannya ke storage lokal.
   Future<List<Product>> resetToDefaults() async {
     final defaults = await loadDefaultProducts();
     await saveProducts(defaults);

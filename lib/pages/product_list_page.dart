@@ -6,7 +6,6 @@ import '../widgets/product_card.dart';
 import 'product_detail_page.dart';
 import 'product_form_page.dart';
 
-/// Halaman katalog produk dengan fitur CRUD manual penuh dan ListView.builder.
 class ProductListPage extends StatefulWidget {
   const ProductListPage({
     super.key,

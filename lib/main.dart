@@ -7,7 +7,6 @@ void main() {
   runApp(const MyApp());
 }
 
-/// Root widget aplikasi katalog dan detail produk.
 class MyApp extends StatelessWidget {
   const MyApp({
     super.key,

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Widget gambar produk yang mendukung URL jaringan DummyJSON, aset, dan fallback aman.
 class ProductImage extends StatelessWidget {
   const ProductImage({
     super.key,

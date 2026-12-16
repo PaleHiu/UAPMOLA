@@ -5,7 +5,6 @@ import 'package:http/http.dart' as http;
 
 import '../models/product.dart';
 
-/// Klien REST API untuk mengambil produk default dan gambar acak dari DummyJSON.
 class DummyJsonService {
   DummyJsonService({
     http.Client? client,
@@ -16,7 +15,6 @@ class DummyJsonService {
   final String baseUrl;
   int _knownTotal = 194;
 
-  /// Mengambil daftar produk awal dari endpoint DummyJSON (`limit` default 30).
   Future<List<Product>> fetchDefaultProducts({int limit = 30}) async {
     final uri = Uri.parse('$baseUrl/products?limit=$limit');
     final response = await _client.get(uri).timeout(
@@ -49,7 +47,6 @@ class DummyJsonService {
         .toList();
   }
 
-  /// Mengambil 1 URL gambar acak dari produk DummyJSON API (menghindari URL sama berturut-turut).
   Future<String> fetchRandomProductImage({
     String? excludeUrl,
     Random? random,

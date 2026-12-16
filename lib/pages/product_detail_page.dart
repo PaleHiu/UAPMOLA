@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../models/product.dart';
 import '../widgets/product_image.dart';
 
-/// Halaman detail produk Material 3 dengan toggle favorit, aksi CRUD, dan pemilih jumlah keranjang.
 class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({
     super.key,

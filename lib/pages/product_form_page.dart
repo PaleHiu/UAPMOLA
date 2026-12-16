@@ -5,7 +5,6 @@ import '../data/product_data.dart';
 import '../models/product.dart';
 import '../widgets/product_image.dart';
 
-/// Halaman form untuk menambah produk baru atau mengubah data produk yang ada.
 class ProductFormPage extends StatefulWidget {
   const ProductFormPage({
     super.key,
