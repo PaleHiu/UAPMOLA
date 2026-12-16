@@ -4,40 +4,6 @@ import '../models/product.dart';
 import 'storage_backend_stub.dart'
     if (dart.library.io) 'storage_backend_io.dart';
 
-/// Pilihan preset gambar lokal bawaan untuk digunakan saat input form produk.
-class PresetProductImage {
-  const PresetProductImage({
-    required this.label,
-    required this.assetPath,
-  });
-
-  final String label;
-  final String assetPath;
-}
-
-const List<PresetProductImage> presetProductImages = [
-  PresetProductImage(
-    label: 'Headphone',
-    assetPath: 'assets/images/headphones.jpg',
-  ),
-  PresetProductImage(
-    label: 'Smartwatch',
-    assetPath: 'assets/images/smartwatch.jpg',
-  ),
-  PresetProductImage(
-    label: 'Keyboard',
-    assetPath: 'assets/images/keyboard.jpg',
-  ),
-  PresetProductImage(
-    label: 'Stand Laptop',
-    assetPath: 'assets/images/laptop_stand.jpg',
-  ),
-  PresetProductImage(
-    label: 'SSD Portabel',
-    assetPath: 'assets/images/portable_ssd.jpg',
-  ),
-];
-
 /// Layanan penyimpanan lokal produk (tanpa data dummy awal).
 class ProductStorageService {
   ProductStorageService({String? storageDirectory})

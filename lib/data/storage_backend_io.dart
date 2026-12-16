@@ -2,10 +2,9 @@ import 'dart:io';
 
 /// Backend penyimpanan file JSON lokal untuk platform dengan dukungan dart:io.
 class LocalJsonStorage {
-  LocalJsonStorage({String? storageDirectory})
-      : _storageDirectory = storageDirectory;
+  LocalJsonStorage({this.storageDirectory});
 
-  final String? _storageDirectory;
+  final String? storageDirectory;
 
   File _resolveFile() {
     final basePath = _resolveBasePath();
@@ -17,8 +16,8 @@ class LocalJsonStorage {
   }
 
   String _resolveBasePath() {
-    if (_storageDirectory != null && _storageDirectory.trim().isNotEmpty) {
-      return _storageDirectory.trim();
+    if (storageDirectory != null && storageDirectory!.trim().isNotEmpty) {
+      return storageDirectory!.trim();
     }
     if (Platform.isWindows) {
       final localAppData = Platform.environment['LOCALAPPDATA'];
@@ -32,10 +31,10 @@ class LocalJsonStorage {
   Future<String?> readJson() async {
     try {
       final file = _resolveFile();
-      if (!await file.exists()) {
+      if (!file.existsSync()) {
         return null;
       }
-      return await file.readAsString();
+      return file.readAsStringSync();
     } catch (_) {
       return null;
     }
@@ -43,6 +42,6 @@ class LocalJsonStorage {
 
   Future<void> writeJson(String content) async {
     final file = _resolveFile();
-    await file.writeAsString(content, flush: true);
+    file.writeAsStringSync(content, flush: true);
   }
 }
